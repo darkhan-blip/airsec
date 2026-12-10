@@ -22,6 +22,7 @@ const NAV = [
     { id: 'autopilot', label: 'Autopilot runs', perm: 'tests:read' },
   ] },
   { group: 'Response', items: [
+    { id: 'sentinel', label: 'Sentinel', perm: 'detections:read' },
     { id: 'actions', label: 'Actions', perm: 'actions:read' },
     { id: 'autoresponse', label: 'Autonomous response', perm: 'autoresponse:read' },
     { id: 'integrations', label: 'Integrations', perm: 'integrations:read' },

@@ -1,7 +1,9 @@
 """AIR-sec Sentinel API: entity risk table, recent decisions, wake-ups, statistics, lab reset."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Body, Depends, Request
 from sqlalchemy.orm import Session
 
 from ..core.audit import record_audit
@@ -10,6 +12,8 @@ from ..core.rbac import Principal
 from .deps import get_db, require
 
 router = APIRouter(prefix='/api/v1/sentinel', tags=['sentinel'])
+
+JUDGE_KEY = 'airsec:sentinel:{tenant}:judge'  # latest coverage report from the demo judge (stage 5)
 
 
 class SentinelDisabled(ArgusError):
@@ -69,3 +73,27 @@ def reset(request: Request, db: Session = Depends(get_db), principal: Principal 
     removed = _service(request).engine.reset(principal.tenant_id)
     record_audit(db, principal, 'sentinel.reset', principal.tenant_id, {'keys_removed': removed})
     return {'removed': removed}
+
+
+@router.get('/judge')
+def judge_report(request: Request, principal: Principal = Depends(require('detections:read'))):
+    """The coverage report from the last attack run (posted by the judge); the panel shows it."""
+    data = _service(request).store.get(JUDGE_KEY.format(tenant=principal.tenant_id))
+    return data or {'available': False}
+
+
+@router.post('/judge')
+def judge_submit(request: Request, body: dict = Body(...), db: Session = Depends(get_db),
+                 principal: Principal = Depends(require('detections:write'))):
+    """Store the latest judge coverage report for this tenant (the demo stand's judge posts here)."""
+    raw_summary = body.get('summary')
+    summary: dict = raw_summary if isinstance(raw_summary, dict) else {}
+    raw_steps = body.get('steps')
+    raw_missed = body.get('missed')
+    report = {'available': True, 'received_at': datetime.now(UTC).isoformat(), 'summary': summary,
+              'steps': raw_steps if isinstance(raw_steps, list) else [],
+              'missed': raw_missed if isinstance(raw_missed, list) else []}
+    _service(request).store.put(JUDGE_KEY.format(tenant=principal.tenant_id), report, 7 * 24 * 3600)
+    record_audit(db, principal, 'sentinel.judge_report', principal.tenant_id,
+                 {'coverage_pct': summary.get('coverage_pct'), 'steps': summary.get('steps')})
+    return {'ok': True}
