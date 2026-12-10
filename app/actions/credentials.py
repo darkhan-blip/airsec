@@ -33,6 +33,7 @@ ENV: dict[str, dict[str, str]] = {
     'crowdstrike': {'client_id': 'ACTIONS_CROWDSTRIKE_CLIENT_ID', 'client_secret': 'ACTIONS_CROWDSTRIKE_CLIENT_SECRET',
                     'base_url': 'ACTIONS_CROWDSTRIKE_BASE_URL'},
     'sentinelone': {'api_url': 'ACTIONS_SENTINELONE_API_URL', 'token': 'ACTIONS_SENTINELONE_TOKEN'},
+    'hostsensor': {'hmac_key': 'ACTIONS_HOSTSENSOR_HMAC_KEY'},  # AIR-sec: key shared with the sensor's root executor
 }
 
 # Keys that must be present for the platform to count as configured (any one group suffices).
@@ -47,6 +48,7 @@ REQUIRED: dict[str, list[list[str]]] = {
     'cloudflare': [['token']],
     'crowdstrike': [['client_id', 'client_secret']],
     'sentinelone': [['api_url', 'token']],
+    'hostsensor': [['hmac_key']],
 }
 
 FALLBACK = {'entra': 'azure'}  # Entra actions may reuse the Azure app registration

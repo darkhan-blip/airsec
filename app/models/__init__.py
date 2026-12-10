@@ -13,6 +13,7 @@ from .discovery import Discovery, DiscoveryRun, RequestCapture  # noqa: F401
 from .exploit import PocArtifact, PocRequest  # noqa: F401
 from .findings import Approval, Finding, Investigation, ScanRun, SecurityEvent  # noqa: F401
 from .graph import AttackPath, GraphEdge, GraphNode  # noqa: F401
+from .hostsensor import HostCommand  # noqa: F401
 from .identity import ApiKey, Membership, OidcIdentity, Tenant, User, WebAuthnCredential  # noqa: F401
 from .integrations import IngestBatch, IntegrationConfig, WebhookDelivery  # noqa: F401
 from .inventory import Asset, AssetAuthorization, AssetCredential  # noqa: F401

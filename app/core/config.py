@@ -226,6 +226,9 @@ class Settings(BaseSettings):
     sentinel_enabled: bool = True  # stream hostsensor events through the Sentinel (no LLM, < 1 s per event)
     sentinel_weights_path: str = ''  # YAML with weights and thresholds; empty = app/sentinel/weights.yaml
     sentinel_admin_ips: str = ''  # comma-separated addresses that never accumulate risk and are never blocked
+    # host.* actions: the HMAC key is ACTIONS_HOSTSENSOR_HMAC_KEY (app/actions/credentials.py), shared with the sensor executor
+    hostsensor_command_timeout_seconds: int = 20  # how long the broker waits for a host executor to answer
+    hostsensor_poll_wait_seconds: int = 10  # longest long-poll of GET /api/v1/hostsensor/commands
 
     # --- AI gateway and shadow-AI discovery ---
     ai_gateway_enabled: bool = False

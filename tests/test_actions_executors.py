@@ -734,7 +734,7 @@ async def test_argus_internal_actions(app, client, settings, default_tenant_id):
 
 def test_every_real_action_is_registered_with_a_plan():
     names = catalog.names()
-    assert len([n for n in names if not n.startswith('test.')]) == 27
+    assert len([n for n in names if not n.startswith('test.')]) == 37  # 27 Argus actions + 10 AIR-sec host.* actions
     for action in catalog.all():
         if action.name.startswith('test.'):
             continue
