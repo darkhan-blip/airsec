@@ -15,7 +15,7 @@ from ..core.errors import ArgusError, NotFound
 from ..core.findings import upsert_event, upsert_finding
 from ..core.rbac import Principal
 from ..core.telemetry import INGEST_EVENTS
-from ..models import dumps
+from ..models import dumps, loads
 from ..models.integrations import IngestBatch
 from .inbound import ParseContext, registry
 
@@ -94,7 +94,12 @@ def ingest(db: Session, tenant_id: str, source: str, payload: dict | list, *, ac
             result.accepted += 1
             result.event_ids.append(record.id)
             result.bus_events.append(('event.created', {'tenant_id': tenant_id, 'event_id': record.id, 'severity': record.severity, 'source': record.source,
-                                                        'category': record.category, 'actor': record.actor, 'entity': record.entity, 'action': record.action}))
+                                                        'category': record.category, 'actor': record.actor, 'entity': record.entity, 'action': record.action,
+                                                        # AIR-sec: the bus fires before the request commits, so streaming
+                                                        # subscribers (the Sentinel) need the event body in the payload.
+                                                        'title': record.title, 'asset_id': record.asset_id,
+                                                        'occurred_at': record.occurred_at.isoformat() if record.occurred_at else None,
+                                                        'metadata': loads(record.metadata_json, {})}))
             if parser.correlate_alerts and record.severity in ALERT_SEVERITIES:
                 finding, f_created = upsert_finding(
                     db, tenant_id, source=record.source, rule=f'alert:{record.external_id}', title=f'Security alert: {record.title[:170]}',

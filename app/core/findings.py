@@ -121,7 +121,9 @@ def upsert_event(db: Session, tenant_id: str, draft: EventDraft) -> tuple[Securi
     db.add(event)
     db.flush()
     publish_soon('event.created', {'tenant_id': tenant_id, 'event_id': event.id, 'severity': event.severity, 'source': event.source,
-                                   'category': event.category, 'actor': event.actor, 'entity': event.entity, 'action': event.action})
+                                   'category': event.category, 'actor': event.actor, 'entity': event.entity, 'action': event.action,
+                                   'title': event.title, 'asset_id': event.asset_id,  # AIR-sec: body for streaming subscribers
+                                   'occurred_at': event.occurred_at.isoformat() if event.occurred_at else None, 'metadata': meta})
     return event, True
 
 

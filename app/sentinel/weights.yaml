@@ -1,0 +1,214 @@
+# AIR-sec Sentinel weights. Tuning lives here, not in code (ТЗ М2).
+#
+# Every signal matches hostsensor events by `action` plus optional `when` conditions on the
+# event (actor, entity, severity) or its metadata fields:
+#   field: value            equality            field__in: [a, b]   membership
+#   field__re: name|regex   regex search (names refer to `patterns` below)
+#   field__gte: n           numeric >=          field__not: value   inequality
+# `weight` is added to the risk of each entity in `entities`; `cap` bounds what one signal
+# can contribute to one entity (decayed like the risk), so a 10 000-request scan stays a
+# reflex instead of looking like an intrusion. `stage` feeds chain correlation. `rule` makes the
+# Sentinel write a Detection sentinel.<rule> once the entity reaches `min_level` (default 1) and,
+# when `emit_at` is set, once this signal alone contributed at least that much to the target
+# (so a few 404s during an SQL injection do not also trigger the scan reflex);
+# `target` names the entity whose id goes into the detection (the action target).
+
+half_life_minutes: 10
+chain_window_minutes: 30
+chain_min_stages: 3
+cooldown_minutes: 5
+agent_runs_per_hour: 20
+entity_ttl_minutes: 120
+host_factor: 0.5        # the host entity collects every signal at half weight (it sees all scenarios)
+levels: {1: 20, 2: 50, 3: 80}
+stages: [recon, access, execution, persistence, exfiltration]
+
+patterns:
+  sqli: "(?i)(\\bunion\\b[\\s\\S]{0,40}\\bselect\\b|'\\s*or\\s*'?\\d+'?\\s*=\\s*'?\\d|\\bor\\s+1\\s*=\\s*1\\b|\\bsleep\\s*\\(\\s*\\d|\\bbenchmark\\s*\\(|\\bwaitfor\\s+delay\\b|information_schema|\\bextractvalue\\s*\\(|\\bupdatexml\\s*\\(|--\\s*-?$|\\bload_file\\s*\\(|\\binto\\s+outfile\\b|0x[0-9a-f]{6,})"
+  scanner_ua: "(?i)(nmap|gobuster|dirbuster|nikto|sqlmap|wfuzz|ffuf|feroxbuster|masscan|zgrab|hydra|nuclei|whatweb)"
+  webshell_param: "(?i)(^|&)(cmd|exec|command|c|shell|run)="
+  script_ext: "(?i)^\\.(php\\d?|phtml|phar|jsp|jspx|asp|aspx|cgi|pl|py|sh)$"
+  web_users: "^(www-data|nginx|apache|http|nobody)$"
+  reverse_shell_cmd: "(?i)(/dev/tcp/|\\bnc(at)?\\b.*\\s-e\\s|\\bsocat\\b.*exec|bash\\s+-i|python\\d?\\s+-c.*socket|mkfifo)"
+  critical_files: "^/etc/(shadow|gshadow|sudoers|passwd)$|^/etc/sudoers\\.d/"
+
+signals:
+  # ---- reconnaissance (scenario 1)
+  - id: web_404
+    action: web.request
+    when: {status: 404}
+    weight: 2
+    cap: 20
+    stage: recon
+    entities: [ip]
+    rule: recon
+    target: ip
+    emit_at: 16
+  - id: web_error
+    action: web.error
+    when: {level__in: [error, crit]}
+    weight: 1
+    cap: 6
+    stage: recon
+    entities: [ip]
+  - id: scanner_user_agent
+    action: web.request
+    when: {user_agent__re: scanner_ua}
+    weight: 2
+    cap: 8
+    stage: recon
+    entities: [ip]
+
+  # ---- credential access (scenario 2)
+  - id: ssh_failed
+    action: auth.ssh.login.failed
+    weight: 4
+    cap: 44
+    stage: access
+    entities: [ip]
+    rule: bruteforce
+    target: ip
+    emit_at: 20
+  - id: ssh_success_after_failures
+    action: auth.ssh.login.success
+    when: {prior_signal: ssh_failed}
+    weight: 40
+    cap: 40
+    stage: access
+    entities: [ip, user]
+    rule: bruteforce_success
+    target: ip
+
+  # ---- exploitation of the web app (scenario 3)
+  - id: sqli
+    action: web.request
+    when: {decoded_query__re: sqli}
+    weight: 50
+    cap: 50
+    stage: access
+    entities: [ip]
+    rule: web_attack
+    target: ip
+  - id: web_upload
+    action: web.request
+    when: {method: POST, path__re: "(?i)upload"}
+    weight: 6
+    cap: 12
+    stage: access
+    entities: [ip]
+
+  # ---- web shell (scenario 4)
+  - id: webshell_request
+    action: web.request
+    when: {path__re: "(?i)/(uploads?|hackable)/", query__re: webshell_param}
+    weight: 30
+    cap: 45
+    stage: execution
+    entities: [ip]
+    rule: web_exec
+    target: ip
+  - id: webroot_script_created
+    action: file.modify
+    when: {label: webroot, change__in: [created, modified], extension__re: script_ext}
+    weight: 40
+    cap: 40
+    stage: persistence
+    entities: [file, user]
+    rule: webshell
+    target: file
+  - id: web_user_shell
+    action: process.exec
+    when: {user__re: web_users, is_shell: true}
+    weight: 45
+    cap: 45
+    stage: execution
+    entities: [process, user]
+    rule: web_exec_process
+    target: process
+  - id: web_user_process
+    action: process.exec
+    when: {user__re: web_users, is_shell__not: true, parent_user__re: web_users}
+    weight: 15
+    cap: 30
+    stage: execution
+    entities: [process, user]
+    rule: web_exec_process
+    target: process
+    min_level: 2
+
+  # ---- reverse shell (scenario 5)
+  - id: reverse_shell_cmdline
+    action: process.exec
+    when: {cmdline__re: reverse_shell_cmd}
+    weight: 50
+    cap: 50
+    stage: execution
+    entities: [process, user]
+    rule: reverse_shell
+    target: process
+  - id: shell_outbound
+    action: net.connect.outbound
+    when: {is_shell: true}
+    weight: 60
+    cap: 60
+    stage: exfiltration
+    entities: [process, user, ip]
+    rule: reverse_shell
+    target: process
+  - id: web_user_outbound
+    action: net.connect.outbound
+    when: {user__re: web_users, is_shell__not: true}
+    weight: 25
+    cap: 50
+    stage: exfiltration
+    entities: [process, user, ip]
+    rule: c2_connection
+    target: ip
+    min_level: 2
+  - id: unexpected_listener
+    action: net.listen
+    when: {user__re: web_users}
+    weight: 35
+    cap: 35
+    stage: persistence
+    entities: [process, user]
+    rule: backdoor_listener
+    target: process
+
+  # ---- persistence (scenario 6)
+  - id: cron_entry_added
+    action: file.modify
+    when: {label: cron, change__in: [created, modified]}
+    weight: 45
+    cap: 45
+    stage: persistence
+    entities: [file, user]
+    rule: persistence_cron
+    target: file
+  - id: ssh_key_added
+    action: auth.ssh.key.added
+    weight: 45
+    cap: 45
+    stage: persistence
+    entities: [file, user]
+    rule: persistence_ssh_key
+    target: file
+  - id: tmp_executable
+    action: file.modify
+    when: {label: tmp, change: created, executable: true}
+    weight: 15
+    cap: 30
+    stage: execution
+    entities: [file, user]
+
+  # ---- level 4: a single event that always needs a human
+  - id: critical_file_changed
+    action: file.modify
+    when: {path__re: critical_files}
+    weight: 50
+    cap: 50
+    stage: persistence
+    entities: [file, user]
+    rule: critical_file
+    target: file
+    critical: true

@@ -222,6 +222,11 @@ class Settings(BaseSettings):
     autoresponse_max_per_hour: int = 20  # enforced autonomous actions per tenant per hour (tenant may lower it)
     autoresponse_sweep_seconds: int = 60  # how often expired autonomous actions are rolled back
 
+    # --- AIR-sec protocol: host sensor and Sentinel (app/sentinel, app/api/hostsensor.py) ---
+    sentinel_enabled: bool = True  # stream hostsensor events through the Sentinel (no LLM, < 1 s per event)
+    sentinel_weights_path: str = ''  # YAML with weights and thresholds; empty = app/sentinel/weights.yaml
+    sentinel_admin_ips: str = ''  # comma-separated addresses that never accumulate risk and are never blocked
+
     # --- AI gateway and shadow-AI discovery ---
     ai_gateway_enabled: bool = False
     ai_gateway_openai_api_key: str = ''  # value or secret ref (env:/file:/secrets:/literal:)
