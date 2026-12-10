@@ -1,0 +1,139 @@
+# AIR-sec protocol — demo stand (TЗ stage 6). Three parts on one isolated Docker network:
+#
+#   defense  postgres + redis + api + worker   (Argus, core-only, AI_PROVIDER=none)
+#   target   Debian + nginx + DVWA + sshd + the host sensor          (profile: live)
+#   attacker nmap/gobuster/hydra/sqlmap/curl + the scenario scripts  (profile: live)
+#
+# Quick start (laptop, no LLM, no attack tools — drives the real defense stack via the ingest API):
+#   docker compose -f compose.demo.yaml up -d --build postgres redis api worker
+#   make demo-seed                       # mint the demo API key
+#   make attack-all                      # replay the 7 scenarios + judge -> judge/report.html
+#
+# Full live demo (adds the vulnerable target and the real attack tools):
+#   docker compose -f compose.demo.yaml --profile live up -d --build
+#   make attack-all STAND=1
+#
+# Every secret below is a throwaway demo value for an isolated network — never reuse in production.
+
+x-demo-env: &demo-env
+  APP_ENV: development
+  AI_PROVIDER: none
+  SENTINEL_ENABLED: "true"
+  SESSION_SECRET: airsec-demo-session-secret-0123456789abcdef
+  DATA_ENCRYPTION_KEY: airsec-demo-data-encryption-key-0123456789
+  AUDIT_SIGNING_KEYS: k1=airsec-demo-audit-signing-key-0123456789
+  ADMIN_EMAIL: admin@airsec.local
+  ADMIN_PASSWORD: airsec-demo-admin-password-123456
+  ACTIONS_HOSTSENSOR_HMAC_KEY: airsec-demo-hostsensor-hmac-key-0123456789
+  INGEST_API_KEY: argus_a1b2c3d4_airsecdemoingestkey0123456789abcdef
+  DATABASE_URL: postgresql+psycopg://argus:argus-demo-password@postgres:5432/argus
+  REDIS_URL: redis://redis:6379/0
+  AUDIT_JSONL_PATH: /app/data/audit.jsonl
+  HOME: /tmp
+  XDG_CACHE_HOME: /tmp/.cache
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: argus
+      POSTGRES_USER: argus
+      POSTGRES_PASSWORD: argus-demo-password
+    volumes:
+      - demo-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U argus -d argus"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [airsec]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [airsec]
+
+  api:
+    image: ${ARGUS_IMAGE:-argus:local}
+    build:
+      context: .
+    command: ["api"]
+    environment:
+      <<: *demo-env
+      RUN_MIGRATIONS: "true"
+      WORKERS_INPROCESS: "false"
+    ports:
+      - "127.0.0.1:${DEMO_API_PORT:-18080}:8080"
+    volumes:
+      - demo-data:/app/data
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ready')"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
+      start_period: 20s
+    networks: [airsec]
+
+  worker:
+    image: ${ARGUS_IMAGE:-argus:local}
+    build:
+      context: .
+    command: ["worker"]
+    environment:
+      <<: *demo-env
+      RUN_MIGRATIONS: "false"
+      WORKER_CONCURRENCY: "4"
+    volumes:
+      - demo-data:/app/data
+    depends_on:
+      api: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [airsec]
+
+  # ---------------------------------------------------------------- live attack stand (profile: live)
+  target:
+    profiles: [live]
+    build:
+      context: .
+      dockerfile: docker/target.Dockerfile
+    environment:
+      ARGUS_URL: http://api:8080
+      ARGUS_INGEST_KEY: argus_a1b2c3d4_airsecdemoingestkey0123456789abcdef
+      SENSOR_HOST: target
+      ACTIONS_HOSTSENSOR_HMAC_KEY: airsec-demo-hostsensor-hmac-key-0123456789
+    cap_add:
+      - NET_ADMIN   # the root executor manages an nftables set (inet airsec) to block/rate-limit
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [airsec]
+
+  attacker:
+    profiles: [live]
+    build:
+      context: .
+      dockerfile: docker/attacker.Dockerfile
+    environment:
+      ARGUS_URL: http://api:8080
+      ARGUS_INGEST_KEY: argus_a1b2c3d4_airsecdemoingestkey0123456789abcdef
+      TARGET: target
+    command: ["sleep", "infinity"]   # idle; drive it with `make attack S=<n>`
+    depends_on:
+      - target
+    networks: [airsec]
+
+volumes:
+  demo-postgres:
+  demo-data:
+
+networks:
+  airsec:
+    driver: bridge

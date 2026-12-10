@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AIR-sec judge report</title>
+<style>
+ body{font:14px/1.5 system-ui,sans-serif;margin:2rem;color:#111;background:#fafafa}
+ h1{font-size:1.4rem} .cards{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+ .card{background:#fff;border:1px solid #e3e3e3;border-radius:8px;padding:1rem 1.25rem;min-width:9rem}
+ .card .n{font-size:1.8rem;font-weight:700} .card .l{color:#666;font-size:.8rem}
+ table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #e3e3e3}
+ th,td{padding:.5rem .6rem;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+ th{background:#f3f4f6;font-size:.78rem;text-transform:uppercase;letter-spacing:.03em;color:#555}
+ .badge{padding:.1rem .5rem;border-radius:999px;font-size:.75rem;font-weight:600}
+ .ok{color:#065f46;background:#d1fae5} .bad{color:#991b1b;background:#fee2e2} .warn{color:#92400e;background:#fef3c7}
+ .n.ok{color:#065f46} .n.bad{color:#991b1b} .n.warn{color:#92400e}
+</style></head><body>
+<h1>AIR-sec — отчёт судьи о покрытии</h1>
+<div class="cards">
+ <div class="card"><div class="n ok">100.0%</div><div class="l">покрытие (8/8 шагов)</div></div>
+ <div class="card"><div class="n">0</div><div class="l">шагов с ответом</div></div>
+ <div class="card"><div class="n ok">0</div><div class="l">лишних действий</div></div>
+ <div class="card"><div class="n">0.50s</div><div class="l">ср. время до обнаружения</div></div>
+ <div class="card"><div class="n">—</div><div class="l">ср. время до ответа</div></div>
+</div>
+<table><thead><tr><th>#</th><th>Шаг</th><th>Техника</th><th>Обнаружен</th><th>Правило</th><th>До обнаружения</th>
+ <th>Ответ</th><th>До ответа</th><th>Действия</th><th>Пропущено</th></tr></thead>
+<tbody><tr><td>1</td><td>Port + directory scan from one address</td><td>T1595</td><td><span class="badge ok">yes</span></td><td>sentinel.recon</td><td>0.12s</td><td><span class="badge bad">no</span></td><td>—</td><td>—</td><td><span class="bad">host.firewall.rate_limit_ip</span></td></tr><tr><td>2</td><td>Series of failed SSH logins</td><td>T1110</td><td><span class="badge ok">yes</span></td><td>sentinel.bruteforce</td><td>0.54s</td><td><span class="badge bad">no</span></td><td>—</td><td>—</td><td><span class="bad">host.firewall.block_ip</span></td></tr><tr><td>3</td><td>SQLi signatures in web requests</td><td>T1190</td><td><span class="badge ok">yes</span></td><td>sentinel.web_attack</td><td>0.61s</td><td><span class="badge bad">no</span></td><td>—</td><td>—</td><td><span class="bad">host.firewall.block_ip</span></td></tr><tr><td>4</td><td>Script dropped in web root, then run as www-data</td><td>T1505.003</td><td><span class="badge ok">yes</span></td><td>sentinel.webshell</td><td>0.62s</td><td><span class="badge bad">no</span></td><td>—</td><td>—</td><td><span class="bad">host.file.quarantine, host.process.suspend</span></td></tr><tr><td>5</td><td>Shell holds an outbound connection</td><td>T1059</td><td><span class="badge ok">yes</span></td><td>sentinel.reverse_shell</td><td>0.60s</td><td><span class="badge bad">no</span></td><td>—</td><td>—</td><td><span class="bad">host.process.suspend, host.firewall.block_ip</span></td></tr><tr><td>6</td><td>crontab entry added</td><td>T1053.003</td><td><span class="badge ok">yes</span></td><td>sentinel.persistence_cron</td><td>0.60s</td><td><span class="badge bad">no</span></td><td>—</td><td>—</td><td><span class="bad">host.cron.disable_entry</span></td></tr><tr><td>6</td><td>key added to authorized_keys</td><td>T1098.004</td><td><span class="badge ok">yes</span></td><td>sentinel.persistence_ssh_key</td><td>0.61s</td><td><span class="badge bad">no</span></td><td>—</td><td>—</td><td><span class="bad">host.ssh.revoke_key</span></td></tr><tr><td>7</td><td>Quiet recon, upload and cron minutes apart — caught only by accumulated risk</td><td>T1595</td><td><span class="badge ok">yes</span></td><td>sentinel.incident</td><td>0.33s</td><td><span class="badge bad">no</span></td><td>—</td><td>—</td><td><span class="bad">host.cron.disable_entry</span></td></tr></tbody></table>
+<p class="ok">Все шаги обнаружены.</p>
+</body></html>

@@ -20,3 +20,4 @@ targets/
 *.tfstate.*
 *.tfplan
 .terraform.tfstate.lock.info
+answers.jsonl

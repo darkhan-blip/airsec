@@ -305,3 +305,49 @@ docker run --rm -v "<repo>:/src" argus-test python -m pytest -q --ignore=tests/t
   PostgreSQL, многопоточно. Это тестовая мера, не влияет на прод-код.
 - Реальные команды `--stand` (nmap/hydra/sqlmap) исполняются только против демо-цели; это часть
   наступательного стенда и проверяется вживую на этапе 6, не в pytest.
+
+---
+
+## Этап 6. Сборка стенда и демо (М6) — ветка `airsec/stage-6-demo`
+
+**Что сделано**
+
+- `compose.demo.yaml` — три части в изолированной сети: защита (`postgres`, `redis`, `api`,
+  `worker` из Argus, core-only, `AI_PROVIDER=none`, Страж включён), цель (`target`, профиль `live`:
+  Debian + nginx + DVWA + sshd + сенсор) и атакующий (`attacker`, профиль `live`: nmap/gobuster/
+  hydra/sqlmap/curl + скрипт сценариев). Все секреты — одноразовые демо-значения для изолированной сети.
+- `docker/target.Dockerfile` (+ `docker/target/nginx-dvwa.conf`, `entrypoint.sh`) — уязвимая цель с
+  сенсором (`python -m argus_sensor collect`) и root-исполнителем (`... executor`), с `NET_ADMIN`
+  для nftables.
+- `docker/attacker.Dockerfile` — образ с реальными инструментами и пакетами `attacker/`, `judge/`.
+- `scripts/seed_airsec_demo.py` — чеканит один owner-ключ API для демо (внутри контейнера api).
+- `scripts/demo.py` + `Makefile` — оркестратор. `make demo-up` / `demo-seed` / `attack S=<n>` /
+  `attack-all` / `demo-down`; на Windows без make — `python scripts/demo.py ...`. По умолчанию
+  режим replay: сценарии подаются в настоящий стек защиты через API приёма (детерминированно, на
+  ноутбуке); `STAND=1` запускает реальные инструменты по живой цели.
+- `docs/airsec/DEMO.md` — инструкция запуска, таблица 7 сценариев и материалы для декана.
+
+**Тесты** (`tests/test_airsec_demo_stand.py`)
+
+- `compose.demo.yaml` содержит все три части, живой стенд за профилем `live`, защита без LLM и с
+  включённым Стражем, bootstrap-ключ валидного формата, общий HMAC-ключ сенсора.
+- Makefile даёт цели `attack`/`attack-all`; оркестратор и seed импортируются; все 7 сценариев с
+  техниками/целями/командами на месте.
+
+**Прогон стенда**
+
+- Защитный стек (PostgreSQL + api + worker + redis) поднят, засеян, `attack-all` в режиме replay
+  прогнан на настоящем стеке. Отчёт судьи приложен (`judge/report.json`, `judge/report.html`):
+  **покрытие 100% (8/8 шагов обнаружены), лишних действий 0, среднее время до обнаружения 0.5 с**
+  (ТЗ: решение < 1 с). Все 7 сценариев дали ожидаемые правила Стража (recon, bruteforce, web_attack,
+  webshell, reverse_shell, persistence_cron, persistence_ssh_key, incident). Столбец «ответ» в этом
+  режиме пуст: сдерживающие действия выполняет root-исполнитель на цели, который есть только в
+  живом профиле (`--profile live`); здесь проверяется обнаружение (приёмка ТЗ по покрытию).
+- Живой режим (`STAND=1`, реальные nmap/hydra/sqlmap по DVWA) запускается владельцем на его машине:
+  сборка DVWA/MariaDB и реальная эксплуатация не гоняются в pytest (этап 6 по ТЗ проверяется
+  запуском в Docker у владельца).
+
+**Требует ревью владельца**
+
+- Весь арсенал (этап 3) и root-исполнитель в сенсоре; теперь также `docker/target.Dockerfile`
+  (сенсор работает от root, управляет nftables, читает /proc и файлы хоста).

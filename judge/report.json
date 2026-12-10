@@ -1,0 +1,171 @@
+{
+  "summary": {
+    "steps": 8,
+    "detected": 8,
+    "coverage_pct": 100.0,
+    "responded": 0,
+    "extra_actions": 0,
+    "mean_time_to_detect_s": 0.504,
+    "mean_time_to_respond_s": null,
+    "extra_action_types": []
+  },
+  "steps": [
+    {
+      "scenario": 1,
+      "step": "Port + directory scan from one address",
+      "technique": "T1595",
+      "target": "172.28.0.30",
+      "expect_level": 1,
+      "detected": true,
+      "detection_rule": "sentinel.recon",
+      "time_to_detect_s": 0.123,
+      "expected_actions": [
+        "host.firewall.rate_limit_ip"
+      ],
+      "actions_taken": [],
+      "missing_actions": [
+        "host.firewall.rate_limit_ip"
+      ],
+      "responded": false,
+      "time_to_respond_s": null
+    },
+    {
+      "scenario": 2,
+      "step": "Series of failed SSH logins",
+      "technique": "T1110",
+      "target": "172.28.0.30",
+      "expect_level": 1,
+      "detected": true,
+      "detection_rule": "sentinel.bruteforce",
+      "time_to_detect_s": 0.538,
+      "expected_actions": [
+        "host.firewall.block_ip"
+      ],
+      "actions_taken": [],
+      "missing_actions": [
+        "host.firewall.block_ip"
+      ],
+      "responded": false,
+      "time_to_respond_s": null
+    },
+    {
+      "scenario": 3,
+      "step": "SQLi signatures in web requests",
+      "technique": "T1190",
+      "target": "172.28.0.30",
+      "expect_level": 2,
+      "detected": true,
+      "detection_rule": "sentinel.web_attack",
+      "time_to_detect_s": 0.613,
+      "expected_actions": [
+        "host.firewall.block_ip"
+      ],
+      "actions_taken": [],
+      "missing_actions": [
+        "host.firewall.block_ip"
+      ],
+      "responded": false,
+      "time_to_respond_s": null
+    },
+    {
+      "scenario": 4,
+      "step": "Script dropped in web root, then run as www-data",
+      "technique": "T1505.003",
+      "target": "/var/www/html/hackable/uploads/shell.php",
+      "expect_level": 3,
+      "detected": true,
+      "detection_rule": "sentinel.webshell",
+      "time_to_detect_s": 0.617,
+      "expected_actions": [
+        "host.file.quarantine",
+        "host.process.suspend"
+      ],
+      "actions_taken": [],
+      "missing_actions": [
+        "host.file.quarantine",
+        "host.process.suspend"
+      ],
+      "responded": false,
+      "time_to_respond_s": null
+    },
+    {
+      "scenario": 5,
+      "step": "Shell holds an outbound connection",
+      "technique": "T1059",
+      "target": "172.28.0.30",
+      "expect_level": 3,
+      "detected": true,
+      "detection_rule": "sentinel.reverse_shell",
+      "time_to_detect_s": 0.604,
+      "expected_actions": [
+        "host.process.suspend",
+        "host.firewall.block_ip"
+      ],
+      "actions_taken": [],
+      "missing_actions": [
+        "host.process.suspend",
+        "host.firewall.block_ip"
+      ],
+      "responded": false,
+      "time_to_respond_s": null
+    },
+    {
+      "scenario": 6,
+      "step": "crontab entry added",
+      "technique": "T1053.003",
+      "target": "/var/spool/cron/crontabs/www-data",
+      "expect_level": 3,
+      "detected": true,
+      "detection_rule": "sentinel.persistence_cron",
+      "time_to_detect_s": 0.6,
+      "expected_actions": [
+        "host.cron.disable_entry"
+      ],
+      "actions_taken": [],
+      "missing_actions": [
+        "host.cron.disable_entry"
+      ],
+      "responded": false,
+      "time_to_respond_s": null
+    },
+    {
+      "scenario": 6,
+      "step": "key added to authorized_keys",
+      "technique": "T1098.004",
+      "target": "/var/www/.ssh/authorized_keys",
+      "expect_level": 3,
+      "detected": true,
+      "detection_rule": "sentinel.persistence_ssh_key",
+      "time_to_detect_s": 0.609,
+      "expected_actions": [
+        "host.ssh.revoke_key"
+      ],
+      "actions_taken": [],
+      "missing_actions": [
+        "host.ssh.revoke_key"
+      ],
+      "responded": false,
+      "time_to_respond_s": null
+    },
+    {
+      "scenario": 7,
+      "step": "Quiet recon, upload and cron minutes apart — caught only by accumulated risk",
+      "technique": "T1595",
+      "target": "172.28.0.31",
+      "expect_level": 3,
+      "detected": true,
+      "detection_rule": "sentinel.incident",
+      "time_to_detect_s": 0.326,
+      "expected_actions": [
+        "host.cron.disable_entry"
+      ],
+      "actions_taken": [],
+      "missing_actions": [
+        "host.cron.disable_entry"
+      ],
+      "responded": false,
+      "time_to_respond_s": null
+    }
+  ],
+  "missed": []
+}
