@@ -1,0 +1,16 @@
+{
+  "sensor": {"host": "target", "id": "target", "version": "0.1.0"},
+  "events": [
+    {"id": "ex-1", "ts": "2026-12-10T12:01:11+00:00", "action": "auth.ssh.login.failed", "severity": "low",
+     "title": "SSH login failed for root from 172.28.0.30", "actor": "172.28.0.30", "entity": "target", "host": "target",
+     "fields": {"src_ip": "172.28.0.30", "src_port": 41004, "user": "root", "method": "password", "invalid_user": false, "sshd_pid": 2151}},
+    {"id": "ex-2", "ts": "2026-12-10T12:04:00+00:00", "action": "web.request", "severity": "low",
+     "title": "GET /vulnerabilities/sqli/ -> 200 from 172.28.0.30", "actor": "172.28.0.30", "entity": "target", "host": "target",
+     "fields": {"src_ip": "172.28.0.30", "method": "GET", "path": "/vulnerabilities/sqli/", "query": "id=1%27%20OR%20%271%27%3D%271&Submit=Submit",
+                "decoded_query": "id=1' OR '1'='1&Submit=Submit", "status": 200, "bytes": 4521, "user_agent": "sqlmap/1.8.11#stable (https://sqlmap.org)"}},
+    {"id": "ex-3", "ts": "2026-12-10T12:05:03+00:00", "action": "process.exec", "severity": "low",
+     "title": "www-data started sh (pid 4242) from php-fpm8.2", "actor": "www-data", "entity": "target:4242:/usr/bin/dash", "host": "target",
+     "fields": {"pid": 4242, "ppid": 4100, "uid": 33, "user": "www-data", "name": "sh", "exe": "/usr/bin/dash", "cmdline": "sh -c id",
+                "parent_name": "php-fpm8.2", "parent_user": "www-data", "chain": ["4100:php-fpm8.2:www-data", "1:php-fpm8.2:root"], "is_shell": true}}
+  ]
+}

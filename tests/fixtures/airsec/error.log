@@ -1,0 +1,2 @@
+2026/12/10 12:03:01 [error] 31#31: *7 open() "/usr/share/nginx/html/admin" failed (2: No such file or directory), client: 172.28.0.30, server: _, request: "GET /admin HTTP/1.1", host: "target"
+2026/12/10 12:03:05 [warn] 31#31: *9 an upstream response is buffered to a temporary file, client: 172.28.0.30, server: _, request: "GET /x HTTP/1.1", host: "target"

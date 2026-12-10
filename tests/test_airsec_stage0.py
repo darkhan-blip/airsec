@@ -16,10 +16,9 @@ import sys
 import textwrap
 from pathlib import Path
 
-from sqlalchemy import select
-
 from app.core import events
 from app.models import SecurityEvent
+from sqlalchemy import select
 
 REPO = Path(__file__).resolve().parents[1]
 SAMPLE = [{'action': 'auth.ssh.login.failed', 'actor': 'root', 'entity': 'target-host', 'severity': 'low', 'id': 'stage0-1',
@@ -100,9 +99,8 @@ def test_h2_other_process_does_not_see_bus_events(ingest_key, owner):
 
 
 def test_h4_core_only_build_excludes_offensive_routes(settings):
-    from fastapi.testclient import TestClient
-
     from app.main import create_app
+    from fastapi.testclient import TestClient
 
     core = create_app(settings.model_copy(update={'core_only_build': True}))
     try:

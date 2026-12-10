@@ -71,3 +71,52 @@ docker run --rm -v "<repo>:/src" argus-test python -m pytest -q --ignore=tests/t
 - Upstream-тест с датой стоит отправить авторам Argus отдельным PR (не делал, это наружу).
 - `make` на машине нет (Git Bash без make, WSL-дистрибутивов нет) — на этапе 6 `make` будет запускаться
   из контейнера; см. этап 6.
+
+---
+
+## Этап 1. Сенсор хоста (М1, сборщик) — ветка `airsec/stage-1-sensor`
+
+**Что сделано**
+
+- `sensor/argus_sensor/` — отдельный пакет без зависимостей (только stdlib, Python ≥ 3.11), запускается
+  `python -m argus_sensor collect` от непривилегированного пользователя (нужно только чтение логов и `/proc`).
+  - `collectors/ssh.py` — `auth.log` → `auth.ssh.login.failed` / `auth.ssh.login.success` (метод, отпечаток ключа).
+  - `collectors/nginx.py` — access log (combined) → `web.request` (метод, путь, раскодированный query, статус,
+    UA); error log → `web.error`.
+  - `collectors/process.py` — опрос `/proc` → `process.exec` (exe, cmdline, пользователь, цепочка родителей до 6,
+    признак shell); ключ (pid, starttime) — переиспользование pid не путает процессы.
+  - `collectors/files.py` — опрос `stat()` наблюдаемых путей → `file.modify` (метка: ssh_keys/cron/webroot/tmp/etc,
+    sha256, добавленные строки) и `auth.ssh.key.added` (отпечаток добавленного ключа).
+  - `collectors/network.py` — `/proc/net/tcp{,6}` → `net.listen` и `net.connect.outbound` (с pid владельца).
+  - `tail.py` — хвост файла с переживанием ротации (inode/усечение) и частичных строк.
+  - `shipper.py` — батчи по 200 или раз в 1 с, буфер 10 000 (старые вытесняются, счётчик `dropped`),
+    экспоненциальный бэкофф до 30 с, `X-API-Key`, `POST /api/v1/ingest/hostsensor`.
+- `app/integrations/inbound/hostsensor.py` — парсер Argus (регистрируется как встроенный `hostsensor`):
+  белый список действий и полей, `external_id = <host>:<id>` (идемпотентность), категории auth/web/process/file/network.
+- Описание и отклонения от ТЗ — [docs/airsec/SENSOR.md](airsec/SENSOR.md).
+
+**Отклонения от ТЗ (осознанные, описаны в SENSOR.md)**
+
+- Файлы — опрос `stat()` раз в 2 с вместо inotify (stdlib, без прав, работает в контейнере); задержка ≤ интервала.
+- Сеть — `/proc/net/tcp` вместо `ss` (не нужен процесс на каждый опрос).
+- Опрос `/proc` пропускает процессы короче интервала (например, одиночный `id`). Для демо это учтено в сценариях
+  (атакующий запускает долгоживущий процесс); полное покрытие требует eBPF/auditd — вне рамок ТЗ.
+
+**Тесты**
+
+- `tests/test_airsec_sensor.py` — 19 тестов: разбор SSH/nginx, хвост с ротацией, процессы на фейковом `/proc`
+  (пропускаются на Windows, в Docker идут), переиспользование pid, файлы (webroot, cron, ssh-ключи, отпечаток),
+  сеть (IPv4/IPv6, слушающие/исходящие), shipper (батчи, буфер, бэкофф), парсер, сквозной ingest 24 событий
+  с проверкой идемпотентности.
+- `tests/test_integrations_parsers.py` — в ожидаемый список встроенных парсеров добавлен `hostsensor`.
+- ruff теперь проверяет и `sensor/` (pyproject + CI).
+- Полный прогон коммита этапа (Docker, Python 3.12): `802 passed, 3 skipped, 1 failed` — упал upstream-тест
+  `test_integrations_outbound.py::test_event_subscription_delivers_matching_findings` (ожидание доставки вебхуков
+  `wait_for` 20 с). Он не связан с этапом (исходящие интеграции не тронуты) и упал из-за нагрузки: параллельно шли
+  другие тесты в Docker. Повтор: 5/5 по отдельности и весь файл вместе с тестами парсеров и сенсора — `59 passed`.
+  Итог: зелёный, тест помечен как чувствительный к нагрузке.
+
+**Под вопросом**
+
+- Сенсор не проверен на «живом» Debian до этапа 6 (стенд); проверки — на фикстурах и фейковом `/proc`.
+- Требование НФТ «≤ 100 МБ, ≤ 5 % CPU» будет измерено на стенде (этап 6).
