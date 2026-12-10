@@ -155,7 +155,9 @@ async def test_aws_collect_with_fake_boto3(settings, monkeypatch):
     ctx = make_ctx(settings, {'regions': ['us-east-1'], 'role_arn': 'arn:aws:iam::123456789012:role/ArgusAudit', 'external_id': 'ext-1',
                               'access_key_id': 'AKIAFAKEKEY', 'secret_access_key': 'fake'})
     result = await registry.get('aws').collect(ctx)
-    expected = registry.get('aws')._normalize(raw)
+    # collect() stamps raw with datetime.now(); normalize the fixture as of the same clock, otherwise key-age findings
+    # drift with the calendar (alice's key turned 'stale' in December 2026).
+    expected = registry.get('aws')._normalize(dict(raw, collected_at=datetime.now(UTC).isoformat()))
     assert result.stats['iam_users'] == 3 and result.stats['instances'] == 2 and result.stats['buckets'] == 2 and result.stats['eks'] == 1
     assert sorted(e.action for e in result.events) == sorted(e.action for e in expected.events)
     assert {n.key for n in result.nodes if n.kind != 'permission'} >= {n.key for n in expected.nodes if n.kind != 'permission'}

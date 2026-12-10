@@ -1,0 +1,73 @@
+# AIR-sec protocol — журнал работ
+
+Правила работы: [CLAUDE.md](../CLAUDE.md). ТЗ: [docs/airsec/TZ.md](airsec/TZ.md).
+
+Тесты гоняются в Docker-образе `docker/Dockerfile.test` (Python 3.12, зависимости как в CI):
+
+```
+docker build -f docker/Dockerfile.test -t argus-test .
+docker run --rm -v "<repo>:/src" argus-test python -m pytest -q --ignore=tests/test_frontend.py
+```
+
+`tests/test_frontend.py` (Playwright) исключён так же, как в job `unit` CI Argus.
+
+---
+
+## Этап 0. Форк и проверка гипотез — ветка `airsec/stage-0-fork-check`
+
+**Что сделано**
+
+- Форк `darkhan-blip/argus` (upstream `thomasunise/argus`, последний коммит `cae74be`) склонирован, правила
+  проекта записаны в `CLAUDE.md`, ТЗ сохранено в `docs/airsec/TZ.md`.
+- `docker/Dockerfile.test` — образ для прогона тестов на Python 3.12 (на машине только 3.13).
+- Собран production-образ `argus:local` (по умолчанию `INCLUDE_OFFENSIVE=0`, `CORE_ONLY_BUILD=true`):
+  в образе нет `app/pentest`, `app/exploit`, `app/discovery`, `poc_author`, `redteam_plan`, `offensive_pentest`.
+- `tests/test_airsec_stage0.py` — проверка гипотез тестами.
+
+**Сверка ТЗ с кодом Argus** (всё подтвердилось)
+
+| Утверждение ТЗ | Где проверено | Итог |
+|---|---|---|
+| SecurityEvent: source, category, actor, entity, action, severity, metadata | `app/models/findings.py` | да (metadata хранится как `metadata_json`, шифруется) |
+| `POST /api/v1/ingest/{source}` с API-ключом, парсеры в `app/integrations/inbound/` | `app/api/ingest.py` | да |
+| Шина в процессе, темы event.created / detection.created / action.executed | `app/core/events.py` | да, модульный словарь подписчиков |
+| Брокер: validate, dry_run, execute, rollback, риск, обратимость, kill switch | `app/actions/catalog.py`, `broker.py` | да; необратимое действие обязано иметь риск high/critical (проверка в `ActionType.__init__`) |
+| 27 действий, все облака/SaaS | лог `action broker ready: 27 action types` | да |
+| Автореагирование: shadow/enforce, лимит в час, авто-откат | `app/actions/autoresponse.py` | да; плейбуки — строки БД, шаблоны `{{evidence.x}}` |
+| Агенты: инструменты только на чтение, fallback без LLM | `app/agents/specialists/_base.py`, `triage.py` | да, у каждого спеца есть `fallback` для `AI_PROVIDER=none` |
+| Провайдеры none/ollama/anthropic/openai/bedrock/azure_openai | `app/agents/providers.py` | да |
+| `CORE_ONLY_BUILD=true` отключает наступательные модули | `app/main.py`, `app/api/__init__.py`, `Dockerfile` | да |
+
+**Гипотезы (tests/test_airsec_stage0.py)**
+
+| # | Гипотеза | Результат |
+|---|---|---|
+| H1 | `event.created` публикуется в процессе API при приёме через ingest | **подтверждена** |
+| H2 | подписчик в другом процессе (worker) это событие не видит | **подтверждена** (дочерний процесс с подпиской получает 0 событий) |
+| H3 | (найдено при проверке H1) шина срабатывает **до коммита** транзакции запроса: новая сессия строку события ещё не видит | **подтверждена** |
+| H4 | `CORE_ONLY_BUILD=true` даёт приложение без наступательных маршрутов, ingest и autoresponse на месте | **подтверждена** |
+
+**Что поправлено в плане (не обход, а следствие H3)**
+
+- Страж живёт в процессе API (как и планировало ТЗ), состояние — в Redis.
+- Так как на момент `event.created` строки события в БД ещё нет, Страж не может перечитать событие из БД.
+  На этапе 2 в payload `event.created` добавляются поля события (`title`, `occurred_at`, `asset_id`,
+  `metadata`) — аддитивное изменение двух строк ядра (`app/integrations/ingest.py`, `app/core/findings.py`).
+  `event.*` не уходит во внешние интеграции (`delivery.SUBSCRIBED_PREFIXES` — только finding./detection./
+  action./testing./agent.), так что утечки метаданных наружу это не создаёт.
+
+**Тесты**
+
+- Полный прогон Argus до наших изменений: `779 passed, 3 skipped, 1 failed`.
+- Упавший `tests/test_collectors_collect.py::test_aws_collect_with_fake_boto3` падает и на **чистом upstream**
+  (`cae74be`) — это «бомба времени»: ключ alice в фикстуре создан 2026-09-01, ожидание считалось на дату
+  фикстуры (2026-10-23), а `collect()` — на текущую дату; к декабрю 2026 ключ стал старше 90 дней.
+  Исправлен только тест: ожидание нормализуется на те же часы, что и живой путь. Код сборщика не тронут.
+- `tests/test_airsec_stage0.py`: 4 passed.
+- Итоговый прогон ветки этапа 0 (коммит этапа, Docker, Python 3.12): `784 passed, 3 skipped` за 21 мин — зелёный.
+
+**Под вопросом**
+
+- Upstream-тест с датой стоит отправить авторам Argus отдельным PR (не делал, это наружу).
+- `make` на машине нет (Git Bash без make, WSL-дистрибутивов нет) — на этапе 6 `make` будет запускаться
+  из контейнера; см. этап 6.
