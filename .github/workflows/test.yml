@@ -209,7 +209,7 @@ jobs:
         run: docker build -q -f Dockerfile.worker --build-arg BASE_IMAGE=argus:ci -t argus:ci-worker .
       - name: Save image for the compose job
         run: docker save argus:ci | gzip > /tmp/argus-ci.tar.gz
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: argus-ci-image
           path: /tmp/argus-ci.tar.gz
